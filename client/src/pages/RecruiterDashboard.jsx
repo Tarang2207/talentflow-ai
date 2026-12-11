@@ -4,6 +4,7 @@ import axios from "axios";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuthStore } from "../store/useAuthStore";
 import API from "../api/axios";
+
 import {
   Home as HomeIcon,
   Briefcase,
@@ -63,10 +64,7 @@ export default function RecruiterDashboard() {
     console.log("Leaderboard Candidate Item:", candidate);
 
     try {
-      const token = localStorage.getItem("token");
-      const axiosConfig = token
-        ? { headers: { Authorization: `Bearer ${token}` } }
-        : {};
+      setFetchingResume(true);
 
       let targetId =
         typeof candidate === "string"
@@ -91,17 +89,11 @@ export default function RecruiterDashboard() {
       let responseData = null;
 
       try {
-        const res = await axios.get(
-          `${BACKEND_URL}/resumes/user/${targetId}`,
-          axiosConfig,
-        );
+        const res = await API.get(`/resumes/user/${targetId}`);
         responseData = res.data;
       } catch (err) {
         try {
-          const res = await axios.get(
-            `http://localhost:5001/api/resumes/${targetId}`,
-            axiosConfig,
-          );
+          const res = await API.get(`/resumes/${targetId}`);
           responseData = res.data;
         } catch (err2) {
           console.warn("No resume document found in DB for ID:", targetId);
@@ -121,7 +113,7 @@ export default function RecruiterDashboard() {
 
         setViewingResume({
           ...responseData,
-          fileUrl: `http://localhost:5001/${cleanPath}`,
+          fileUrl: `${BACKEND_URL}/${cleanPath}`,
         });
       } else {
         setViewingResume({
@@ -134,6 +126,8 @@ export default function RecruiterDashboard() {
       }
     } catch (error) {
       console.error("Error retrieving candidate resume:", error);
+    } finally {
+      setFetchingResume(false);
     }
   };
 
@@ -309,22 +303,14 @@ export default function RecruiterDashboard() {
       ? cleanPath
       : `${cleanPath}.pdf`;
 
-    return `http://localhost:5001/${finalPath}`;
+    return `${BACKEND_URL}/${finalPath}`;
   };
 
   // Candidate Status Handler (Updates MongoDB & State)
+  // Candidate Status Handler (Updates MongoDB & State)
   const handleStatusChange = async (matchId, newStatus) => {
     try {
-      const token = localStorage.getItem("token");
-      const axiosConfig = token
-        ? { headers: { Authorization: `Bearer ${token}` } }
-        : {};
-
-      await axios.patch(
-        `http://localhost:5001/api/match/status/${matchId}`,
-        { recruiterStatus: newStatus },
-        axiosConfig,
-      );
+      await API.patch(`/match/status/${matchId}`, { status: newStatus });
 
       // Instantly update UI matchResults state
       setMatchResults((prevMatches) =>
