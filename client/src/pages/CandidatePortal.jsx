@@ -18,6 +18,8 @@ import {
 export default function CandidatePortal() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const BACKEND_URL =
+    import.meta.env.VITE_BACKEND_URL || "http://localhost:5001";
 
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
@@ -228,7 +230,7 @@ export default function CandidatePortal() {
                     Active Resume on File:
                   </p>
                   <a
-                    href={`http://localhost:5001/uploads/${myResume.fileName}`}
+                    href={`${BACKEND_URL}/uploads/${myResume.fileName}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="bg-indigo-50/50 p-3 rounded-xl border border-indigo-100 hover:border-indigo-300 text-xs space-y-1 block transition group cursor-pointer"
