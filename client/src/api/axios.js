@@ -9,28 +9,18 @@ API.interceptors.request.use((config) => {
   let token = localStorage.getItem("token");
 
   if (!token) {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      try {
-        const parsed = JSON.parse(localStorage.getItem(key) || "null");
-        const foundToken =
-          parsed?.token ||
-          parsed?.user?.token ||
-          parsed?.state?.token ||
-          parsed?.state?.user?.token;
-        if (foundToken) {
-          token = foundToken;
-          break;
-        }
-      } catch {
-        // Ignore non-JSON entries
-      }
+    try {
+      const savedUser = JSON.parse(localStorage.getItem("user") || "null");
+      token = savedUser?.token || null;
+    } catch {
+      token = null;
     }
   }
 
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+
   return config;
 });
 

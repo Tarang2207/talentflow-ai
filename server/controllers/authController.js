@@ -5,8 +5,8 @@ import jwt from "jsonwebtoken";
 
 // Helper function to generate JWT
 const generateToken = (id) => {
-  // FIXED: Changed process.process.env to process.env
-  const secret = process.env.JWT_SECRET || "fallback_secret_key";
+  const secret =
+    process.env.JWT_SECRET || "talentflow_ai_super_secret_jwt_key_2026";
   return jwt.sign({ id }, secret, { expiresIn: "30d" });
 };
 
