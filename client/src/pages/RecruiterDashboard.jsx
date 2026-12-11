@@ -308,9 +308,13 @@ export default function RecruiterDashboard() {
 
   // Candidate Status Handler (Updates MongoDB & State)
   // Candidate Status Handler (Updates MongoDB & State)
+  // Candidate Status Handler (Updates MongoDB & State)
   const handleStatusChange = async (matchId, newStatus) => {
     try {
-      await API.patch(`/match/status/${matchId}`, { status: newStatus });
+      await API.patch(`/match/status/${matchId}`, {
+        status: newStatus,
+        recruiterStatus: newStatus,
+      });
 
       // Instantly update UI matchResults state
       setMatchResults((prevMatches) =>
@@ -319,7 +323,10 @@ export default function RecruiterDashboard() {
         ),
       );
     } catch (error) {
-      console.error("Failed to update candidate status:", error);
+      console.error(
+        "Failed to update candidate status:",
+        error.response?.data || error.message,
+      );
     }
   };
 
