@@ -177,6 +177,7 @@ export const getJobResumeMatches = async (req, res) => {
         fileName: candidateResume?.fileName || null,
         interviewScore: session.overallScore || 85,
         interviewStatus: session.status || "Completed",
+        recruiterStatus: session.recruiterStatus || "Pending",
       });
     }
 
@@ -252,17 +253,21 @@ export const updateCandidateStatus = async (req, res) => {
         .json({ message: "Invalid candidate status value." });
     }
 
-    // Check if ID belongs to an InterviewSession first
-    let session = await InterviewSession.findById(id);
+    const session = await InterviewSession.findByIdAndUpdate(
+      id,
+      { $set: { recruiterStatus } },
+      { new: true },
+    );
+
     if (session) {
-      session.recruiterStatus = recruiterStatus;
-      await session.save();
       return res
         .status(200)
         .json({ message: "Status updated successfully", session });
     }
 
-    return res.status(404).json({ message: "Candidate record not found." });
+    return res.status(404).json({
+      message: "Candidate has not completed an AI interview session yet.",
+    });
   } catch (error) {
     console.error("[UPDATE STATUS ERROR]:", error);
     return res.status(500).json({ message: error.message });
