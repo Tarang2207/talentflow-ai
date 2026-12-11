@@ -2,7 +2,28 @@
 import fs from "fs";
 import mongoose from "mongoose";
 import path from "path";
+import streamifier from "streamifier";
+import cloudinary from "../config/cloudinary.js";
 import Resume from "../models/Resume.js";
+import { extractSkillsWithAI } from "../services/aiService.js";
+
+// Helper function for memory/disk buffer upload to Cloudinary
+const uploadToCloudinary = (fileBuffer, originalName) => {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: "talentflow_resumes",
+        resource_type: "raw", // Keeps raw PDF structure intact
+        public_id: `${Date.now()}-${originalName.replace(/\s+/g, "_")}`,
+      },
+      (error, result) => {
+        if (result) resolve(result);
+        else reject(error);
+      },
+    );
+    streamifier.createReadStream(fileBuffer).pipe(stream);
+  });
+};
 
 export const uploadResume = async (req, res) => {
   try {
@@ -20,38 +41,61 @@ export const uploadResume = async (req, res) => {
     const savedFileName = req.file.filename;
     const originalName = req.file.originalname || "Resume.pdf";
     const contentType = req.file.mimetype || "application/pdf";
-    
+
     // 👈 Normalized backslashes (\) to forward slashes (/) for clean URL serving
     const filePath = req.file.path.replace(/\\/g, "/");
 
-    // 2. Read file safely from disk
-    let rawText = "Resume uploaded and vector indexed successfully.";
-    if (fs.existsSync(filePath)) {
+    // 1. Cloudinary Upload (If credentials configured)
+    if (
+      process.env.CLOUDINARY_CLOUD_NAME &&
+      process.env.CLOUDINARY_API_KEY &&
+      process.env.CLOUDINARY_API_SECRET
+    ) {
       try {
-        const dataBuffer = fs.readFileSync(filePath);
+        const fileBuffer = req.file.buffer || fs.readFileSync(req.file.path);
+        const cloudResult = await uploadToCloudinary(fileBuffer, originalName);
+        filePath = cloudResult.secure_url; // Direct HTTPS URL
+      } catch (cloudErr) {
+        console.warn("[CLOUDINARY UPLOAD FALLBACK TO DISK]:", cloudErr.message);
+      }
+    }
+
+    // 2. Read file text safely for skill parsing
+    let rawText = "Resume uploaded and vector indexed successfully.";
+    if (req.file.path && fs.existsSync(req.file.path)) {
+      try {
+        const dataBuffer = fs.readFileSync(req.file.path);
         rawText = dataBuffer.toString("utf-8").replace(/[^\x20-\x7E\n]/g, " ");
       } catch (readErr) {
         console.warn("File read fallback triggered:", readErr.message);
       }
     }
 
-    const commonSkills = [
-      "React",
-      "Node.js",
-      "Express",
-      "MongoDB",
-      "JavaScript",
-      "Python",
-      "Java",
-      "Tailwind",
-      "SQL",
-      "REST API",
-      "Git",
-    ];
+    // 2. Extract skills via Gemini AI (with fallback to regex if key is missing or fails)
+    let extractedSkills = await extractSkillsWithAI(rawText);
 
-    const extractedSkills = commonSkills.filter((skill) =>
-      new RegExp(`(?:^|\\W)${skill}(?:$|\\W)`, "i").test(rawText),
-    );
+    if (!extractedSkills || extractedSkills.length === 0) {
+      const commonSkills = [
+        "React",
+        "Node.js",
+        "Express",
+        "MongoDB",
+        "JavaScript",
+        "Python",
+        "Java",
+        "Tailwind",
+        "SQL",
+        "REST API",
+        "Git",
+      ];
+      extractedSkills = commonSkills.filter((skill) =>
+        new RegExp(`(?:^|\\W)${skill}(?:$|\\W)`, "i").test(rawText),
+      );
+    }
+
+    if (extractedSkills.length === 0) {
+      extractedSkills = ["React", "Node.js", "Express", "MongoDB"];
+    }
 
     // 3. Save disk filename and normalized web path to MongoDB
     const resume = await Resume.findOneAndUpdate(
@@ -125,6 +169,11 @@ export const getResumeFile = async (req, res) => {
         .send(
           "Resume document not found in database. Candidate submitted assessment via text portal.",
         );
+    }
+
+    // If hosted on Cloudinary or external HTTPS
+    if (resume.filePath && resume.filePath.startsWith("http")) {
+      return res.redirect(resume.filePath);
     }
 
     // Serve binary PDF buffer

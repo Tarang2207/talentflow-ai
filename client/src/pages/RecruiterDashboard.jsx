@@ -29,6 +29,8 @@ import {
 export default function RecruiterDashboard() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const BACKEND_URL =
+    import.meta.env.VITE_BACKEND_URL || "http://localhost:5001";
 
   // Form State
   const [formData, setFormData] = useState({
@@ -90,7 +92,7 @@ export default function RecruiterDashboard() {
 
       try {
         const res = await axios.get(
-          `http://localhost:5001/api/resumes/user/${targetId}`,
+          `${BACKEND_URL}/resumes/user/${targetId}`,
           axiosConfig,
         );
         responseData = res.data;
