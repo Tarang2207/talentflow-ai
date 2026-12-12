@@ -2,13 +2,11 @@ import React, { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuthStore } from "../store/useAuthStore";
 import API from "../api/axios";
-
 import ThemeToggle from "../components/ThemeToggle";
 import {
   Home,
   UploadCloud,
   FileText,
-  Bot,
   LogOut,
   CheckCircle2,
   AlertCircle,
@@ -126,7 +124,6 @@ export default function CandidatePortal() {
     }
   };
 
-  // Helpers for session/job matching & badges
   const getSessionJobId = (session) =>
     typeof session?.job === "object" ? session?.job?._id : session?.job;
 
@@ -183,13 +180,18 @@ export default function CandidatePortal() {
   });
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] flex flex-col">
+    <div className="min-h-screen bg-[#FAFAFA] flex flex-col relative overflow-hidden">
+      {/* Ambient Background Glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 right-1/4 w-[520px] h-[260px] rounded-full bg-indigo-500/10 blur-3xl tf-orb-1"
+      />
+
       {/* TOP NAVIGATION BAR */}
       <header className="bg-[#0B0F19] text-white px-6 py-4 border-b border-slate-800 flex items-center justify-between sticky top-0 z-20">
         <div className="flex items-center space-x-6">
-          <ThemeToggle forceDarkSurface />
-          <Link to="/" className="flex items-center space-x-3">
-            <div className="h-9 w-9 rounded-xl bg-[#4F46E5] flex items-center justify-center text-white font-black text-xl shadow-md">
+          <Link to="/" className="flex items-center space-x-3 group">
+            <div className="h-9 w-9 rounded-xl bg-[#4F46E5] flex items-center justify-center text-white font-black text-xl shadow-md group-hover:scale-105 transition-transform">
               🤖
             </div>
             <span className="text-white font-bold text-xl tracking-tight">
@@ -199,7 +201,7 @@ export default function CandidatePortal() {
 
           <button
             onClick={() => navigate("/")}
-            className="flex items-center space-x-2 px-3.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white font-medium text-xs transition border border-slate-700/50"
+            className="flex items-center space-x-2 px-3.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white font-medium text-xs transition border border-slate-700/50 cursor-pointer"
           >
             <Home className="h-4 w-4 text-indigo-400" />
             <span>Back to Home</span>
@@ -207,6 +209,8 @@ export default function CandidatePortal() {
         </div>
 
         <div className="flex items-center space-x-4">
+          <ThemeToggle forceDarkSurface />
+
           <div className="flex items-center space-x-3">
             <div className="h-8 w-8 rounded-full bg-[#4F46E5] text-white font-bold flex items-center justify-center text-xs">
               {user?.name ? user.name.charAt(0).toUpperCase() : "C"}
@@ -226,7 +230,7 @@ export default function CandidatePortal() {
               logout();
               navigate("/login");
             }}
-            className="text-slate-400 hover:text-rose-400 p-2 rounded-lg transition"
+            className="text-slate-400 hover:text-rose-400 p-2 rounded-lg transition cursor-pointer"
             title="Log Out"
           >
             <LogOut className="h-4 w-4" />
@@ -235,9 +239,9 @@ export default function CandidatePortal() {
       </header>
 
       {/* MAIN CONTAINER */}
-      <main className="flex-1 max-w-6xl w-full mx-auto p-6 md:p-10 space-y-8">
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto p-6 md:p-10 space-y-8">
         {/* Header & Quick Stats */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="tf-animate-fade-up tf-delay-1 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-extrabold text-[#0F172A] tracking-tight">
               Candidate Portal
@@ -249,7 +253,7 @@ export default function CandidatePortal() {
           </div>
 
           <div className="grid grid-cols-3 gap-3 shrink-0">
-            <div className="bg-white px-4 py-2.5 rounded-2xl border border-slate-100 shadow-xs">
+            <div className="bg-white px-4 py-2.5 rounded-2xl border border-slate-100 shadow-xs hover:-translate-y-0.5 transition-transform duration-200">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                 Assessments
               </span>
@@ -258,7 +262,7 @@ export default function CandidatePortal() {
               </span>
             </div>
 
-            <div className="bg-white px-4 py-2.5 rounded-2xl border border-slate-100 shadow-xs">
+            <div className="bg-white px-4 py-2.5 rounded-2xl border border-slate-100 shadow-xs hover:-translate-y-0.5 transition-transform duration-200">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                 Avg AI Score
               </span>
@@ -267,7 +271,7 @@ export default function CandidatePortal() {
               </span>
             </div>
 
-            <div className="bg-white px-4 py-2.5 rounded-2xl border border-slate-100 shadow-xs">
+            <div className="bg-white px-4 py-2.5 rounded-2xl border border-slate-100 shadow-xs hover:-translate-y-0.5 transition-transform duration-200">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                 Shortlisted
               </span>
@@ -280,7 +284,7 @@ export default function CandidatePortal() {
 
         {statusMsg && (
           <div
-            className={`p-4 rounded-2xl border text-sm flex items-center justify-between ${
+            className={`tf-animate-fade-up p-4 rounded-2xl border text-sm flex items-center justify-between ${
               statusMsg.type === "success"
                 ? "bg-emerald-50 border-emerald-200 text-emerald-900"
                 : "bg-rose-50 border-rose-200 text-rose-900"
@@ -296,7 +300,7 @@ export default function CandidatePortal() {
             </div>
             <button
               onClick={() => setStatusMsg(null)}
-              className="text-slate-400 hover:text-slate-600"
+              className="text-slate-400 hover:text-slate-600 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -305,7 +309,7 @@ export default function CandidatePortal() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* LEFT COLUMN: RESUME UPLOAD & PARSED SKILLS */}
-          <div className="lg:col-span-5 space-y-6">
+          <div className="tf-animate-fade-up tf-delay-2 lg:col-span-5 space-y-6">
             <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2">
@@ -322,14 +326,14 @@ export default function CandidatePortal() {
               </div>
 
               <form onSubmit={handleUploadResume} className="space-y-4">
-                <div className="border-2 border-dashed border-slate-200 hover:border-indigo-400 transition rounded-2xl p-6 text-center bg-slate-50/50 cursor-pointer relative">
+                <div className="border-2 border-dashed border-slate-200 hover:border-indigo-400 transition-all duration-200 rounded-2xl p-6 text-center bg-slate-50/50 cursor-pointer relative group">
                   <input
                     type="file"
                     accept=".pdf,.doc,.docx"
                     onChange={handleFileChange}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   />
-                  <FileText className="h-8 w-8 text-slate-400 mx-auto mb-2" />
+                  <FileText className="h-8 w-8 text-slate-400 group-hover:text-indigo-500 group-hover:-translate-y-1 transition-all duration-200 mx-auto mb-2" />
                   <p className="text-xs font-semibold text-slate-700">
                     {file
                       ? file.name
@@ -345,7 +349,7 @@ export default function CandidatePortal() {
                 <button
                   type="submit"
                   disabled={uploading || !file}
-                  className="w-full bg-[#4F46E5] hover:bg-[#4338CA] text-white font-semibold py-3 px-4 rounded-xl transition shadow-sm text-sm disabled:opacity-50 flex items-center justify-center space-x-2"
+                  className="w-full bg-[#4F46E5] hover:bg-[#4338CA] text-white font-semibold py-3 px-4 rounded-xl transition shadow-sm text-sm disabled:opacity-50 flex items-center justify-center space-x-2 cursor-pointer"
                 >
                   <Sparkles className="h-4 w-4" />
                   <span>
@@ -375,7 +379,7 @@ export default function CandidatePortal() {
                       </p>
                       <span className="text-[11px] text-indigo-600 font-bold shrink-0 flex items-center space-x-1">
                         <span>Open PDF</span>
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3 w-3 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                       </span>
                     </a>
                   </div>
@@ -391,7 +395,7 @@ export default function CandidatePortal() {
                           {myResume.extractedSkills.map((skill, idx) => (
                             <span
                               key={idx}
-                              className="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200/70"
+                              className="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200/70 hover:scale-105 transition-transform duration-150 cursor-default"
                             >
                               {skill}
                             </span>
@@ -405,7 +409,7 @@ export default function CandidatePortal() {
           </div>
 
           {/* RIGHT COLUMN: MY APPLICATIONS & OPEN ROLE ASSESSMENTS */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="tf-animate-fade-up tf-delay-3 lg:col-span-7 space-y-6">
             {/* MY APPLICATIONS & ASSESSMENT STATUS */}
             <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
@@ -421,7 +425,7 @@ export default function CandidatePortal() {
               </div>
 
               {loadingSessions ? (
-                <p className="text-xs text-slate-400 p-4">
+                <p className="text-xs text-slate-400 p-4 animate-pulse">
                   Loading your assessment history...
                 </p>
               ) : mySessions.length === 0 ? (
@@ -482,7 +486,7 @@ export default function CandidatePortal() {
 
                           <button
                             onClick={() => setSelectedSession(session)}
-                            className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-1.5 rounded-xl transition shadow-xs flex items-center space-x-1"
+                            className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-1.5 rounded-xl transition shadow-xs flex items-center space-x-1 cursor-pointer"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             <span>Feedback</span>
@@ -520,7 +524,7 @@ export default function CandidatePortal() {
               </div>
 
               {loadingJobs ? (
-                <p className="text-xs text-slate-400 p-4">
+                <p className="text-xs text-slate-400 p-4 animate-pulse">
                   Loading open roles...
                 </p>
               ) : filteredJobs.length === 0 ? (
@@ -540,7 +544,7 @@ export default function CandidatePortal() {
                     return (
                       <div
                         key={job._id}
-                        className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200/80 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:border-indigo-200 transition"
+                        className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200/80 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:border-indigo-200 transition group"
                       >
                         <div className="space-y-1 min-w-0 pr-2">
                           <div className="flex items-center space-x-2">
@@ -565,7 +569,7 @@ export default function CandidatePortal() {
                               `/interview/${job._id}/${myResume?._id || "demo-resume"}`,
                             )
                           }
-                          className={`text-xs font-semibold px-4 py-2 rounded-xl transition shadow-sm shrink-0 flex items-center space-x-1.5 ${
+                          className={`text-xs font-semibold px-4 py-2 rounded-xl transition shadow-sm shrink-0 flex items-center space-x-1.5 cursor-pointer ${
                             isCompleted
                               ? "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200"
                               : "bg-[#4F46E5] hover:bg-[#4338CA] text-white"
@@ -576,7 +580,7 @@ export default function CandidatePortal() {
                               ? "View / Retake"
                               : "Start AI Assessment"}
                           </span>
-                          <ArrowRight className="h-3.5 w-3.5" />
+                          <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-1 transition-transform" />
                         </button>
                       </div>
                     );
@@ -594,7 +598,7 @@ export default function CandidatePortal() {
           <div className="bg-white max-w-2xl w-full rounded-3xl p-6 lg:p-8 shadow-xl border border-slate-100 relative space-y-5 max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => setSelectedSession(null)}
-              className="absolute top-6 right-6 text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              className="absolute top-6 right-6 text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
@@ -690,7 +694,7 @@ export default function CandidatePortal() {
 
             <button
               onClick={() => setSelectedSession(null)}
-              className="w-full bg-slate-900 text-white font-semibold py-2.5 rounded-xl text-xs hover:bg-slate-800 transition"
+              className="w-full bg-slate-900 text-white font-semibold py-2.5 rounded-xl text-xs hover:bg-slate-800 transition cursor-pointer"
             >
               Close Feedback
             </button>

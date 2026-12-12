@@ -130,41 +130,6 @@ function Home() {
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#FAFAFA] text-[#0F172A]"
       }`}
     >
-      <style>{`
-        @keyframes tfFadeUp {
-          0% { opacity: 0; transform: translateY(22px); }
-          100% { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes tfFloatSlow {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-7px); }
-        }
-        @keyframes tfOrbDrift {
-          0%, 100% { transform: translate(0px, 0px) scale(1); }
-          50% { transform: translate(18px, -14px) scale(1.06); }
-        }
-        @keyframes tfGradientFlow {
-          0% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-          100% { background-position: 0% 50%; }
-        }
-        .tf-animate-fade-up {
-          opacity: 0;
-          animation: tfFadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-        .tf-delay-1 { animation-delay: 0.08s; }
-        .tf-delay-2 { animation-delay: 0.18s; }
-        .tf-delay-3 { animation-delay: 0.28s; }
-        .tf-delay-4 { animation-delay: 0.38s; }
-        .tf-float-icon { animation: tfFloatSlow 3.6s ease-in-out infinite; }
-        .tf-orb-1 { animation: tfOrbDrift 9s ease-in-out infinite; }
-        .tf-orb-2 { animation: tfOrbDrift 11s ease-in-out infinite reverse; }
-        .tf-animated-gradient {
-          background-size: 200% 200%;
-          animation: tfGradientFlow 6s ease infinite;
-        }
-      `}</style>
-
       {/* Top Scroll Progress Indicator */}
       <div
         aria-hidden="true"
@@ -541,7 +506,7 @@ function MainLayout() {
     (path) => location.pathname.startsWith(path),
   );
 
-  // Show top-right toggle automatically on /login and /recruiter where custom headers don't have Navbar
+  // RecruiterDashboard uses a clean corner toggle; Home, Login, Candidate & Interview have built-in header toggles
   const showCornerToggle = location.pathname.startsWith("/recruiter");
 
   return (
@@ -550,16 +515,120 @@ function MainLayout() {
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-slate-50 text-slate-900"
       }`}
     >
-      {/* Comprehensive Site-Wide Dark Mode Theme Rules */}
+      {/* Comprehensive Site-Wide Animations + Light & Dark Theme Rules */}
       <style>{`
+        /* --- Global Keyframes --- */
+        @keyframes tfPageEnter {
+          0% { opacity: 0; transform: translateY(14px); }
+          100% { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes tfFadeUp {
+          0% { opacity: 0; transform: translateY(22px); }
+          100% { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes tfCardSlideUp {
+          0% { opacity: 0; transform: translateY(18px) scale(0.985); }
+          100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes tfRowReveal {
+          0% { opacity: 0; transform: translateX(-10px); }
+          100% { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes tfModalBackdrop {
+          0% { opacity: 0; }
+          100% { opacity: 1; }
+        }
+        @keyframes tfModalPop {
+          0% { opacity: 0; transform: scale(0.94) translateY(14px); }
+          100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        @keyframes tfFloatSlow {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-7px); }
+        }
+        @keyframes tfOrbDrift {
+          0%, 100% { transform: translate(0px, 0px) scale(1); }
+          50% { transform: translate(18px, -14px) scale(1.06); }
+        }
+        @keyframes tfGradientFlow {
+          0% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+          100% { background-position: 0% 50%; }
+        }
+
+        /* --- Route Transition Wrapper --- */
+        .tf-page-transition {
+          animation: tfPageEnter 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        /* --- Utility Animation Classes --- */
+        .tf-animate-fade-up {
+          opacity: 0;
+          animation: tfFadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .tf-delay-1 { animation-delay: 0.08s; }
+        .tf-delay-2 { animation-delay: 0.16s; }
+        .tf-delay-3 { animation-delay: 0.24s; }
+        .tf-delay-4 { animation-delay: 0.32s; }
+        .tf-delay-5 { animation-delay: 0.40s; }
+        .tf-float-icon { animation: tfFloatSlow 3.6s ease-in-out infinite; }
+        .tf-orb-1 { animation: tfOrbDrift 9s ease-in-out infinite; }
+        .tf-orb-2 { animation: tfOrbDrift 11s ease-in-out infinite reverse; }
+        .tf-animated-gradient {
+          background-size: 200% 200%;
+          animation: tfGradientFlow 6s ease infinite;
+        }
+
+        /* --- Automatic Animations Across Recruiter Dashboard, Candidate Portal & Interview --- */
+        main .rounded-3xl:not(.cursor-default) {
+          animation: tfCardSlideUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+          transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, background-color 0.3s ease;
+        }
+        main .rounded-3xl:not(.cursor-default):hover {
+          box-shadow: 0 12px 28px -10px rgba(79, 70, 229, 0.12);
+        }
+
+        /* Staggered Entrance for Leaderboard Candidates, Jobs & Q&A Rows */
+        main .space-y-3 > .rounded-2xl,
+        main .space-y-3 > .rounded-3xl {
+          animation: tfRowReveal 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+          transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.25s ease;
+        }
+        main .space-y-3 > :nth-child(1) { animation-delay: 0.04s; }
+        main .space-y-3 > :nth-child(2) { animation-delay: 0.09s; }
+        main .space-y-3 > :nth-child(3) { animation-delay: 0.14s; }
+        main .space-y-3 > :nth-child(4) { animation-delay: 0.19s; }
+        main .space-y-3 > :nth-child(5) { animation-delay: 0.24s; }
+        main .space-y-3 > :nth-child(n+6) { animation-delay: 0.28s; }
+
+        main .space-y-3 > .rounded-2xl:hover,
+        main .space-y-3 > .rounded-3xl:not(.cursor-default):hover {
+          transform: translateY(-2px);
+        }
+
+        /* Tactile Button Feedback Site-Wide */
+        main button:not(:disabled) {
+          transition: transform 0.18s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
+        }
+        main button:not(:disabled):active {
+          transform: scale(0.97);
+        }
+
+        /* Modal Backdrop & Dialog Pop-In Animation */
+        main .fixed.inset-0 {
+          animation: tfModalBackdrop 0.22s ease-out both;
+        }
+        main .fixed.inset-0 > div {
+          animation: tfModalPop 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        /* --- Dark Mode Palette Rules --- */
         html.dark,
         html.dark body {
           background-color: #0B0F19;
           color: #F1F5F9;
           color-scheme: dark;
         }
-
-        /* Page & Card Surfaces */
         html.dark .bg-\\[\\#FAFAFA\\],
         html.dark .bg-slate-50 {
           background-color: #0B0F19 !important;
@@ -580,8 +649,6 @@ function MainLayout() {
         html.dark .hover\\:bg-slate-100:hover {
           background-color: #1F2937 !important;
         }
-
-        /* Pastel Accent Surfaces (Indigo, Emerald, Amber, Rose) */
         html.dark .bg-\\[\\#EEF2FF\\],
         html.dark .bg-indigo-50,
         html.dark .bg-indigo-50\\/50,
@@ -604,8 +671,6 @@ function MainLayout() {
         html.dark .bg-rose-100 {
           background-color: rgba(244, 63, 94, 0.15) !important;
         }
-
-        /* Primary & Secondary Text Colors */
         html.dark .text-\\[\\#0F172A\\],
         html.dark .text-slate-900,
         html.dark .text-slate-800 {
@@ -643,8 +708,6 @@ function MainLayout() {
         html.dark .text-rose-700 {
           color: #FECDD3 !important;
         }
-
-        /* Borders */
         html.dark .border-slate-100,
         html.dark .border-slate-200,
         html.dark .border-slate-200\\/70,
@@ -666,8 +729,6 @@ function MainLayout() {
         html.dark .border-rose-200 {
           border-color: rgba(244, 63, 94, 0.3) !important;
         }
-
-        /* Form Inputs, Textareas & Selects */
         html.dark input,
         html.dark textarea,
         html.dark select {
@@ -684,51 +745,53 @@ function MainLayout() {
       {!hideNavbar && <Navbar />}
 
       {showCornerToggle && (
-        <div className="fixed top-4 right-4 z-50">
+        <div className="fixed top-3.5 right-6 z-50">
           <ThemeToggle />
         </div>
       )}
 
       <main className="flex-grow">
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/login" element={<AuthPage />} />
-          <Route
-            path="/candidate"
-            element={
-              <ProtectedRoute allowedRoles={["Candidate", "candidate"]}>
-                <CandidatePortal />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/recruiter"
-            element={
-              <ProtectedRoute allowedRoles={["Recruiter", "recruiter"]}>
-                <RecruiterDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/interview/:jobId/:resumeId"
-            element={
-              <ProtectedRoute
-                allowedRoles={[
-                  "Candidate",
-                  "candidate",
-                  "Recruiter",
-                  "recruiter",
-                ]}
-              >
-                <InterviewPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/interview/:jobId/:candidateId"
-            element={<CandidateAssessment />}
-          />
-        </Routes>
+        <div key={location.pathname} className="tf-page-transition">
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/login" element={<AuthPage />} />
+            <Route
+              path="/candidate"
+              element={
+                <ProtectedRoute allowedRoles={["Candidate", "candidate"]}>
+                  <CandidatePortal />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recruiter"
+              element={
+                <ProtectedRoute allowedRoles={["Recruiter", "recruiter"]}>
+                  <RecruiterDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/interview/:jobId/:resumeId"
+              element={
+                <ProtectedRoute
+                  allowedRoles={[
+                    "Candidate",
+                    "candidate",
+                    "Recruiter",
+                    "recruiter",
+                  ]}
+                >
+                  <InterviewPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/interview/:jobId/:candidateId"
+              element={<CandidateAssessment />}
+            />
+          </Routes>
+        </div>
       </main>
     </div>
   );
