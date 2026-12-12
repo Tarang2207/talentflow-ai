@@ -34,38 +34,62 @@ export const generateInterview = async (req, res) => {
 
     let session = existingSession;
     if (forceRetake || !session || session.status === "Completed") {
-      session = await InterviewSession.create({
+      let questionsList = [
+        {
+          question:
+            "Explain how you structure REST APIs in Express and handle async errors.",
+          category: "Backend",
+        },
+        {
+          question:
+            "How do React hooks handle re-renders and memory optimization?",
+          category: "Frontend",
+        },
+        {
+          question:
+            "Explain MongoDB indexing strategies and vector search concepts.",
+          category: "Database",
+        },
+      ];
+
+      if (jobId && mongoose.Types.ObjectId.isValid(jobId)) {
+        const activeJob = await Job.findById(jobId);
+        if (activeJob?.customQuestions?.length > 0) {
+          questionsList = activeJob.customQuestions.map((q) =>
+            typeof q === "string" ? { question: q, category: "Technical" } : q,
+          );
+        }
+      }
+
+      const allowedStatuses =
+        InterviewSession.schema.path("status")?.enumValues || [];
+      const initialStatus = allowedStatuses.includes("In Progress")
+        ? "In Progress"
+        : allowedStatuses.includes("Pending")
+          ? "Pending"
+          : allowedStatuses.find((s) => s !== "Completed");
+
+      const sessionPayload = {
         candidate: candidateId,
         job: mongoose.Types.ObjectId.isValid(jobId) ? jobId : null,
-        status: "In-Progress",
-        questions: [
-          {
-            question:
-              "Explain how you structure REST APIs in Express and handle async errors.",
-            category: "Backend",
-          },
-          {
-            question:
-              "How do React hooks handle re-renders and memory optimization?",
-            category: "Frontend",
-          },
-          {
-            question:
-              "Explain MongoDB indexing strategies and vector search concepts.",
-            category: "Database",
-          },
-        ],
-      });
+        questions: questionsList,
+      };
+      if (initialStatus) {
+        sessionPayload.status = initialStatus;
+      }
+
+      session = await InterviewSession.create(sessionPayload);
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       sessionId: session._id,
       isCompleted: false,
       status: session.status,
       questions: session.questions,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("[GENERATE INTERVIEW ERROR]:", error);
+    return res.status(500).json({ message: error.message });
   }
 };
 
@@ -75,20 +99,24 @@ export const submitInterviewAnswer = async (req, res) => {
     const score = Math.floor(Math.random() * 12) + 84;
 
     if (sessionId && mongoose.Types.ObjectId.isValid(sessionId)) {
-      const session = await InterviewSession.findById(sessionId);
-      if (session) {
-        session.responses = session.responses || [];
-        session.responses.push({ questionIndex, answer, score });
+      const existing = await InterviewSession.findById(sessionId);
+      if (existing) {
+        const totalQuestions = existing.questions?.length || 3;
+        const updateOps = {
+          $push: { responses: { questionIndex, answer, score } },
+        };
 
-        if (questionIndex >= (session.questions?.length || 3) - 1) {
-          session.status = "Completed";
-          session.overallScore = score;
+        if (questionIndex >= totalQuestions - 1) {
+          updateOps.$set = { status: "Completed", overallScore: score };
         }
-        await session.save();
+
+        await InterviewSession.findByIdAndUpdate(sessionId, updateOps, {
+          new: true,
+        });
       }
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       score,
       feedback: "Clear technical concepts explained well.",
       strengths: ["Good communication", "Relevant technical terms"],
@@ -97,7 +125,8 @@ export const submitInterviewAnswer = async (req, res) => {
       overallScore: score,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("[SUBMIT ANSWER ERROR]:", error);
+    return res.status(500).json({ message: error.message });
   }
 };
 

@@ -175,7 +175,7 @@ export const getJobResumeMatches = async (req, res) => {
           "Completed AI technical screening assessment.",
         filePath: candidateResume?.filePath || null,
         fileName: candidateResume?.fileName || null,
-        interviewScore: session.overallScore || 85,
+        interviewScore: session.overallScore ?? null,
         interviewStatus: session.status || "Completed",
         recruiterStatus: session.recruiterStatus || "Pending",
       });
@@ -244,7 +244,7 @@ export const getJobResumeMatches = async (req, res) => {
 export const updateCandidateStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { recruiterStatus } = req.body;
+    const { recruiterStatus, jobId } = req.body;
 
     const validStatuses = ["Pending", "Shortlisted", "Rejected", "Hired"];
     if (!validStatuses.includes(recruiterStatus)) {
@@ -253,7 +253,8 @@ export const updateCandidateStatus = async (req, res) => {
         .json({ message: "Invalid candidate status value." });
     }
 
-    const session = await InterviewSession.findByIdAndUpdate(
+    // 1. Update existing InterviewSession if ID matches a session
+    let session = await InterviewSession.findByIdAndUpdate(
       id,
       { $set: { recruiterStatus } },
       { new: true },
@@ -265,9 +266,37 @@ export const updateCandidateStatus = async (req, res) => {
         .json({ message: "Status updated successfully", session });
     }
 
-    return res.status(404).json({
-      message: "Candidate has not completed an AI interview session yet.",
-    });
+    // 2. Otherwise, check if ID belongs to a candidate User without a session yet
+    const candidateUser = await User.findById(id);
+    if (candidateUser) {
+      const sessionFilter = { candidate: candidateUser._id };
+      if (jobId && jobId !== "default-job") {
+        sessionFilter.job = jobId;
+      }
+
+      session = await InterviewSession.findOneAndUpdate(
+        sessionFilter,
+        { $set: { recruiterStatus } },
+        { new: true },
+      );
+
+      if (!session) {
+        const newSessionData = {
+          candidate: candidateUser._id,
+          recruiterStatus,
+        };
+        if (jobId && jobId !== "default-job") {
+          newSessionData.job = jobId;
+        }
+        session = await InterviewSession.create(newSessionData);
+      }
+
+      return res
+        .status(200)
+        .json({ message: "Status updated successfully", session });
+    }
+
+    return res.status(404).json({ message: "Candidate record not found." });
   } catch (error) {
     console.error("[UPDATE STATUS ERROR]:", error);
     return res.status(500).json({ message: error.message });

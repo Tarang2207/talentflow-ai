@@ -314,9 +314,9 @@ export default function RecruiterDashboard() {
       await API.patch(`/match/status/${matchId}`, {
         status: newStatus,
         recruiterStatus: newStatus,
+        jobId: selectedJob?._id,
       });
 
-      // Instantly update UI matchResults state
       setMatchResults((prevMatches) =>
         prevMatches.map((item) =>
           item._id === matchId ? { ...item, recruiterStatus: newStatus } : item,
