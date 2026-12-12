@@ -1,179 +1,56 @@
-import InterviewSession from "../models/InterviewSession.js";
-import Job from "../models/Job.js";
 import mongoose from "mongoose";
-import { evaluateSingleAnswerWithAI } from "../services/aiService.js";
 
-export const generateInterview = async (req, res) => {
-  try {
-    const { jobId, forceRetake } = req.body;
-    const candidateId = req.user._id;
+const questionSchema = new mongoose.Schema({
+  question: { type: String, required: true },
+  category: { type: String, default: "General" },
+  candidateAnswer: { type: String, default: "" },
+  aiScore: { type: Number, default: 0 },
+  feedback: { type: String, default: "" },
+});
 
-    const query = { candidate: candidateId };
-    if (jobId && mongoose.Types.ObjectId.isValid(jobId)) {
-      query.job = jobId;
-    }
+const responseSchema = new mongoose.Schema({
+  questionIndex: { type: Number, required: true },
+  question: { type: String, default: "" },
+  answer: { type: String, default: "" },
+  score: { type: Number, default: 0 },
+  feedback: { type: String, default: "" },
+});
 
-    const existingSession = await InterviewSession.findOne(query).sort({
-      updatedAt: -1,
-    });
+const interviewSessionSchema = new mongoose.Schema(
+  {
+    candidate: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    job: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Job",
+    },
+    questions: {
+      type: [questionSchema],
+      default: [],
+    },
+    responses: {
+      type: [responseSchema],
+      default: [],
+    },
+    overallScore: {
+      type: Number,
+      default: 0,
+    },
+    status: {
+      type: String,
+      enum: ["Not Started", "In Progress", "Completed"],
+      default: "Completed",
+    },
+    recruiterStatus: {
+      type: String,
+      enum: ["Pending", "Shortlisted", "Rejected", "Hired"],
+      default: "Pending",
+    },
+  },
+  { timestamps: true },
+);
 
-    if (
-      !forceRetake &&
-      existingSession &&
-      existingSession.status === "Completed"
-    ) {
-      return res.status(200).json({
-        sessionId: existingSession._id,
-        isCompleted: true,
-        status: "Completed",
-        overallScore: existingSession.overallScore ?? 0,
-        questions: existingSession.questions,
-        responses: existingSession.responses || [],
-      });
-    }
-
-    let session = existingSession;
-    if (forceRetake || !session || session.status === "Completed") {
-      let questionsList = [
-        {
-          question:
-            "Explain how you structure REST APIs in Express and handle async errors.",
-          category: "Backend",
-        },
-        {
-          question:
-            "How do React hooks handle re-renders and memory optimization?",
-          category: "Frontend",
-        },
-        {
-          question:
-            "Explain MongoDB indexing strategies and vector search concepts.",
-          category: "Database",
-        },
-      ];
-
-      if (jobId && mongoose.Types.ObjectId.isValid(jobId)) {
-        const activeJob = await Job.findById(jobId);
-        if (activeJob?.customQuestions?.length > 0) {
-          questionsList = activeJob.customQuestions.map((q) =>
-            typeof q === "string" ? { question: q, category: "Technical" } : q,
-          );
-        }
-      }
-
-      session = await InterviewSession.create({
-        candidate: candidateId,
-        job: mongoose.Types.ObjectId.isValid(jobId) ? jobId : null,
-        status: "In Progress",
-        questions: questionsList,
-        responses: [],
-      });
-    }
-
-    return res.status(200).json({
-      sessionId: session._id,
-      isCompleted: false,
-      status: session.status,
-      questions: session.questions,
-    });
-  } catch (error) {
-    console.error("[GENERATE INTERVIEW ERROR]:", error);
-    return res.status(500).json({ message: error.message });
-  }
-};
-
-export const submitInterviewAnswer = async (req, res) => {
-  try {
-    const { sessionId, questionIndex, answer, question, questionText } =
-      req.body;
-
-    let existing = null;
-    let jobTitle = "Software Engineer";
-    let resolvedQuestion = questionText || question || "";
-
-    if (sessionId && mongoose.Types.ObjectId.isValid(sessionId)) {
-      existing = await InterviewSession.findById(sessionId).populate(
-        "job",
-        "title",
-      );
-      if (existing) {
-        if (existing.job?.title) {
-          jobTitle = existing.job.title;
-        }
-        if (
-          !resolvedQuestion &&
-          existing.questions?.[questionIndex]?.question
-        ) {
-          resolvedQuestion = existing.questions[questionIndex].question;
-        }
-      }
-    }
-
-    const evaluation = await evaluateSingleAnswerWithAI(
-      resolvedQuestion,
-      answer,
-      jobTitle,
-    );
-
-    let isCompleted = false;
-    let overallScore = evaluation.score;
-
-    if (existing) {
-      const totalQuestions = existing.questions?.length || 3;
-      const filteredResponses = (existing.responses || []).filter(
-        (r) => r.questionIndex !== questionIndex,
-      );
-      const updatedResponses = [
-        ...filteredResponses,
-        {
-          questionIndex,
-          question: resolvedQuestion,
-          answer,
-          score: evaluation.score,
-          feedback: evaluation.feedback,
-        },
-      ];
-
-      const setFields = {
-        responses: updatedResponses,
-      };
-
-      if (existing.questions?.[questionIndex]) {
-        setFields[`questions.${questionIndex}.candidateAnswer`] = answer;
-        setFields[`questions.${questionIndex}.aiScore`] = evaluation.score;
-        setFields[`questions.${questionIndex}.feedback`] = evaluation.feedback;
-      }
-
-      if (questionIndex >= totalQuestions - 1) {
-        isCompleted = true;
-        overallScore = Math.round(
-          updatedResponses.reduce((sum, r) => sum + (r.score || 0), 0) /
-            updatedResponses.length,
-        );
-        setFields.status = "Completed";
-        setFields.overallScore = overallScore;
-      }
-
-      await InterviewSession.findByIdAndUpdate(
-        sessionId,
-        { $set: setFields },
-        { new: true },
-      );
-    }
-
-    return res.status(200).json({
-      score: evaluation.score,
-      feedback: evaluation.feedback,
-      strengths: evaluation.strengths,
-      improvements: evaluation.improvements,
-      isCompleted,
-      overallScore,
-    });
-  } catch (error) {
-    console.error("[SUBMIT ANSWER ERROR]:", error);
-    return res.status(500).json({ message: error.message });
-  }
-};
-
-export const generateInterviewSession = generateInterview;
-export const submitAnswer = submitInterviewAnswer;
+export default mongoose.model("InterviewSession", interviewSessionSchema);

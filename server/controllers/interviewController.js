@@ -56,9 +56,7 @@ export const generateInterview = async (req, res) => {
         const activeJob = await Job.findById(jobId);
         if (activeJob?.customQuestions?.length > 0) {
           questionsList = activeJob.customQuestions.map((q) =>
-            typeof q === "string"
-              ? { question: q, category: "Technical" }
-              : q,
+            typeof q === "string" ? { question: q, category: "Technical" } : q,
           );
         }
       }
