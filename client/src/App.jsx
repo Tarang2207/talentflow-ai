@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -28,6 +28,59 @@ function Home() {
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
   const [roleNotice, setRoleNotice] = useState(null);
+
+  // Cursor spotlight & scroll animation state
+  const containerRef = useRef(null);
+  const featuresSectionRef = useRef(null);
+  const [cursorPos, setCursorPos] = useState({ x: -500, y: -500 });
+  const [cursorActive, setCursorActive] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [featuresInView, setFeaturesInView] = useState(false);
+
+  // Track page scroll progress & scroll-reveal for the Platform Features section
+  useEffect(() => {
+    const handleScroll = () => {
+      const scrollTop = window.scrollY;
+      const docHeight =
+        document.documentElement.scrollHeight - window.innerHeight;
+      const progress =
+        docHeight > 0
+          ? Math.min(100, Math.max(0, (scrollTop / docHeight) * 100))
+          : 0;
+      setScrollProgress(progress);
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setFeaturesInView(true);
+        }
+      },
+      { threshold: 0.15 },
+    );
+
+    if (featuresSectionRef.current) {
+      observer.observe(featuresSectionRef.current);
+    }
+
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      observer.disconnect();
+    };
+  }, []);
+
+  const handleMouseMove = (e) => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    setCursorPos({
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    });
+    if (!cursorActive) setCursorActive(true);
+  };
 
   const handleCandidateClick = () => {
     setRoleNotice(null);
@@ -66,13 +119,18 @@ function Home() {
   };
 
   return (
-    <div className="bg-[#FAFAFA] min-h-screen relative overflow-hidden">
-      {/* Self-contained Home Screen Keyframe Animations */}
+    <div
+      ref={containerRef}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={() => setCursorActive(false)}
+      className="bg-[#FAFAFA] min-h-screen relative overflow-hidden"
+    >
+      {/* Keyframe Animations for Load, Scroll Reveal & Ambient Motion */}
       <style>{`
         @keyframes tfFadeUp {
           0% {
             opacity: 0;
-            transform: translateY(20px);
+            transform: translateY(22px);
           }
           100% {
             opacity: 1;
@@ -96,15 +154,9 @@ function Home() {
           }
         }
         @keyframes tfGradientFlow {
-          0% {
-            background-position: 0% 50%;
-          }
-          50% {
-            background-position: 100% 50%;
-          }
-          100% {
-            background-position: 0% 50%;
-          }
+          0% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+          100% { background-position: 0% 50%; }
         }
         .tf-animate-fade-up {
           opacity: 0;
@@ -114,8 +166,6 @@ function Home() {
         .tf-delay-2 { animation-delay: 0.18s; }
         .tf-delay-3 { animation-delay: 0.28s; }
         .tf-delay-4 { animation-delay: 0.38s; }
-        .tf-delay-5 { animation-delay: 0.48s; }
-        .tf-delay-6 { animation-delay: 0.58s; }
         .tf-float-icon {
           animation: tfFloatSlow 3.6s ease-in-out infinite;
         }
@@ -131,14 +181,37 @@ function Home() {
         }
       `}</style>
 
-      {/* Ambient Floating Background Glows */}
+      {/* Top Scroll Progress Indicator */}
+      <div
+        aria-hidden="true"
+        className="fixed top-0 left-0 right-0 h-1 z-50 bg-transparent pointer-events-none"
+      >
+        <div
+          className="h-full bg-gradient-to-r from-[#4F46E5] via-indigo-500 to-[#059669] transition-all duration-150 ease-out"
+          style={{ width: `${scrollProgress}%` }}
+        />
+      </div>
+
+      {/* Cursor-Following Radial Spotlight */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-300"
+        style={{
+          opacity: cursorActive ? 1 : 0,
+          background: `radial-gradient(520px circle at ${cursorPos.x}px ${cursorPos.y}px, rgba(79, 70, 229, 0.09), rgba(16, 185, 129, 0.04) 45%, transparent 75%)`,
+        }}
+      />
+
+      {/* Ambient Floating Background Glows (Parallax with Scroll) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[680px] h-[340px] rounded-full bg-indigo-500/10 blur-3xl tf-orb-1"
+        style={{ transform: `translate(-50%, ${scrollProgress * 0.4}px)` }}
       />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute top-64 right-[-120px] w-[360px] h-[360px] rounded-full bg-emerald-400/10 blur-3xl tf-orb-2"
+        style={{ transform: `translateY(${-scrollProgress * 0.5}px)` }}
       />
 
       <div className="relative z-10 max-w-5xl mx-auto px-4 pt-12 pb-20 text-center">
@@ -222,12 +295,19 @@ function Home() {
           </button>
         </div>
 
-        {/* Static Platform Features Section (Non-Clickable, Animated Entrance & Floating Icons) */}
+        {/* Scroll-Triggered Static Platform Features Section (Non-Clickable) */}
         <section
+          ref={featuresSectionRef}
           aria-label="Platform Features"
           className="border-t border-slate-200/80 pt-14 cursor-default select-none"
         >
-          <div className="tf-animate-fade-up tf-delay-4 max-w-xl mx-auto mb-10 space-y-2">
+          <div
+            className={`max-w-xl mx-auto mb-10 space-y-2 transition-all duration-700 ease-out ${
+              featuresInView
+                ? "opacity-100 translate-y-0"
+                : "opacity-0 translate-y-6"
+            }`}
+          >
             <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#4F46E5] bg-[#EEF2FF] border border-[#E0E7FF] px-3 py-1 rounded-full">
               Platform Features
             </span>
@@ -242,7 +322,14 @@ function Home() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
             {/* Feature 1 */}
-            <div className="tf-animate-fade-up tf-delay-4 bg-white border border-slate-200/80 p-7 rounded-3xl shadow-xs cursor-default">
+            <div
+              style={{ transitionDelay: "100ms" }}
+              className={`bg-white/95 backdrop-blur-xs border border-slate-200/80 hover:border-indigo-200/90 p-7 rounded-3xl shadow-xs transition-all duration-700 ease-out cursor-default ${
+                featuresInView
+                  ? "opacity-100 translate-y-0 scale-100"
+                  : "opacity-0 translate-y-8 scale-95"
+              }`}
+            >
               <div className="flex items-center justify-between mb-6">
                 <div
                   className="inline-flex p-3.5 rounded-2xl bg-[#EEF2FF] text-[#4F46E5] tf-float-icon"
@@ -264,7 +351,14 @@ function Home() {
             </div>
 
             {/* Feature 2 */}
-            <div className="tf-animate-fade-up tf-delay-5 bg-white border border-slate-200/80 p-7 rounded-3xl shadow-xs cursor-default">
+            <div
+              style={{ transitionDelay: "240ms" }}
+              className={`bg-white/95 backdrop-blur-xs border border-slate-200/80 hover:border-emerald-200/90 p-7 rounded-3xl shadow-xs transition-all duration-700 ease-out cursor-default ${
+                featuresInView
+                  ? "opacity-100 translate-y-0 scale-100"
+                  : "opacity-0 translate-y-8 scale-95"
+              }`}
+            >
               <div className="flex items-center justify-between mb-6">
                 <div
                   className="inline-flex p-3.5 rounded-2xl bg-[#ECFDF5] text-[#059669] tf-float-icon"
@@ -286,7 +380,14 @@ function Home() {
             </div>
 
             {/* Feature 3 */}
-            <div className="tf-animate-fade-up tf-delay-6 bg-white border border-slate-200/80 p-7 rounded-3xl shadow-xs cursor-default">
+            <div
+              style={{ transitionDelay: "380ms" }}
+              className={`bg-white/95 backdrop-blur-xs border border-slate-200/80 hover:border-amber-200/90 p-7 rounded-3xl shadow-xs transition-all duration-700 ease-out cursor-default ${
+                featuresInView
+                  ? "opacity-100 translate-y-0 scale-100"
+                  : "opacity-0 translate-y-8 scale-95"
+              }`}
+            >
               <div className="flex items-center justify-between mb-6">
                 <div
                   className="inline-flex p-3.5 rounded-2xl bg-[#FFFBEB] text-[#D97706] tf-float-icon"
