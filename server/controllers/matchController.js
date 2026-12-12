@@ -158,6 +158,28 @@ export const getJobResumeMatches = async (req, res) => {
         jobDescriptionString,
       );
 
+      const formattedResponses = Array.isArray(session.responses)
+        ? session.responses
+            .slice()
+            .sort((a, b) => (a.questionIndex ?? 0) - (b.questionIndex ?? 0))
+            .map((r, i) => {
+              const qIdx = r.questionIndex ?? i;
+              const qObj = session.questions?.[qIdx];
+              const fallbackQuestion =
+                typeof qObj === "string"
+                  ? qObj
+                  : qObj?.question || `Question ${qIdx + 1}`;
+
+              return {
+                questionIndex: qIdx,
+                question: r.question || fallbackQuestion,
+                answer: r.answer || "",
+                score: r.score ?? null,
+                feedback: r.feedback || "",
+              };
+            })
+        : [];
+
       matches.push({
         _id: session._id,
         candidate: {
@@ -178,6 +200,7 @@ export const getJobResumeMatches = async (req, res) => {
         interviewScore: session.overallScore ?? null,
         interviewStatus: session.status || "Completed",
         recruiterStatus: session.recruiterStatus || "Pending",
+        interviewResponses: formattedResponses,
       });
     }
 
@@ -219,6 +242,7 @@ export const getJobResumeMatches = async (req, res) => {
         fileName: candidateResume?.fileName || null,
         interviewScore: null,
         interviewStatus: "Not Started",
+        interviewResponses: [],
       });
     }
 

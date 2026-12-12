@@ -706,7 +706,7 @@ export default function RecruiterDashboard() {
       {/* Candidate Profile Modal */}
       {selectedCandidate && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white max-w-lg w-full rounded-3xl p-6 lg:p-8 shadow-xl border border-slate-100 relative space-y-4">
+          <div className="bg-white max-w-2xl w-full rounded-3xl p-6 lg:p-8 shadow-xl border border-slate-100 relative space-y-5 max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => setSelectedCandidate(null)}
               className="absolute top-6 right-6 text-slate-400 hover:text-slate-600 p-1 rounded-lg"
@@ -714,29 +714,29 @@ export default function RecruiterDashboard() {
               <X className="h-5 w-5" />
             </button>
 
-            <div className="flex items-center space-x-3">
-              <div className="h-12 w-12 rounded-full bg-[#4F46E5] text-white font-bold flex items-center justify-center text-lg">
+            <div className="flex items-center space-x-3 pr-8">
+              <div className="h-12 w-12 rounded-full bg-[#4F46E5] text-white font-bold flex items-center justify-center text-lg shrink-0">
                 {(selectedCandidate.candidate?.name || "C")
                   .charAt(0)
                   .toUpperCase()}
               </div>
-              <div>
-                <h3 className="text-lg font-bold text-[#0F172A]">
+              <div className="min-w-0">
+                <h3 className="text-lg font-bold text-[#0F172A] truncate">
                   {selectedCandidate.candidate?.name || "Candidate Profile"}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 truncate">
                   {selectedCandidate.candidate?.email || "N/A"}
                 </p>
               </div>
 
-              <div className="flex items-center space-x-3 ml-auto">
+              <div className="flex items-center space-x-3 ml-auto shrink-0">
                 <div className="bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-xl text-center">
                   <span className="text-[9px] font-bold text-indigo-500 uppercase block tracking-wider">
                     AI Score
                   </span>
                   <span className="text-xs font-extrabold text-indigo-700">
-                    {selectedCandidate.interviewScore ||
-                      selectedCandidate.matchPercentage ||
+                    {selectedCandidate.interviewScore ??
+                      selectedCandidate.matchPercentage ??
                       85}
                     %
                   </span>
@@ -744,15 +744,15 @@ export default function RecruiterDashboard() {
 
                 <span
                   className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${
-                    (selectedCandidate.interviewScore ||
-                      selectedCandidate.matchPercentage ||
+                    (selectedCandidate.interviewScore ??
+                      selectedCandidate.matchPercentage ??
                       85) >= 80
                       ? "bg-emerald-100 text-emerald-800"
                       : "bg-amber-100 text-amber-800"
                   }`}
                 >
-                  {(selectedCandidate.interviewScore ||
-                    selectedCandidate.matchPercentage ||
+                  {(selectedCandidate.interviewScore ??
+                    selectedCandidate.matchPercentage ??
                     85) >= 80
                     ? "Top Match"
                     : "Reviewed"}
@@ -775,7 +775,8 @@ export default function RecruiterDashboard() {
                   AI Screening Score
                 </span>
                 <span className="text-lg font-extrabold text-[#4F46E5]">
-                  {selectedCandidate.interviewScore
+                  {selectedCandidate.interviewScore !== null &&
+                  selectedCandidate.interviewScore !== undefined
                     ? `${selectedCandidate.interviewScore}% Score`
                     : "Pending"}
                 </span>
@@ -786,31 +787,110 @@ export default function RecruiterDashboard() {
               <h4 className="text-xs font-bold text-slate-700 mb-1">
                 Resume Snippet:
               </h4>
-              <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-36 overflow-y-auto leading-relaxed">
+              <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-28 overflow-y-auto leading-relaxed">
                 {selectedCandidate.rawText ||
                   "Resume parsed and indexed cleanly."}
               </p>
             </div>
 
-            <button
-              onClick={() => handleViewResume(selectedCandidate)}
-              disabled={fetchingResume}
-              className="w-full bg-[#4F46E5] hover:bg-[#4338CA] text-white font-semibold py-2.5 rounded-xl text-xs transition shadow-sm flex items-center justify-center space-x-2 disabled:opacity-50"
-            >
-              <Eye className="h-4 w-4" />
-              <span>
-                {fetchingResume
-                  ? "Loading Resume..."
-                  : "View Full Candidate Resume"}
-              </span>
-            </button>
+            {/* Submitted AI Assessment Questions & Answers */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-slate-700">
+                  AI Assessment Responses (
+                  {selectedCandidate.interviewResponses?.length || 0})
+                </h4>
+                {selectedCandidate.interviewResponses?.length > 0 && (
+                  <span className="text-[11px] font-medium text-slate-400">
+                    Per-question AI grading
+                  </span>
+                )}
+              </div>
 
-            <button
-              onClick={() => setSelectedCandidate(null)}
-              className="w-full bg-slate-900 text-white font-semibold py-2.5 rounded-xl text-xs hover:bg-slate-800 transition"
-            >
-              Close Profile
-            </button>
+              {Array.isArray(selectedCandidate.interviewResponses) &&
+              selectedCandidate.interviewResponses.length > 0 ? (
+                <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
+                  {selectedCandidate.interviewResponses.map((item, idx) => {
+                    const qScore = item.score;
+                    const badgeStyle =
+                      qScore === null || qScore === undefined
+                        ? "bg-slate-100 text-slate-600 border-slate-200"
+                        : qScore >= 75
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : qScore >= 50
+                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : "bg-rose-50 text-rose-700 border-rose-200";
+
+                    return (
+                      <div
+                        key={idx}
+                        className="bg-slate-50/90 p-3.5 rounded-2xl border border-slate-200/80 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="text-xs font-bold text-[#0F172A] leading-snug">
+                            <span className="text-indigo-600 mr-1.5">
+                              Q{(item.questionIndex ?? idx) + 1}.
+                            </span>
+                            {item.question}
+                          </p>
+                          <span
+                            className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border shrink-0 ${badgeStyle}`}
+                          >
+                            {qScore !== null && qScore !== undefined
+                              ? `${qScore}%`
+                              : "N/A"}
+                          </span>
+                        </div>
+
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200/70">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+                            Candidate Answer
+                          </span>
+                          <p className="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
+                            {item.answer || "No answer text recorded."}
+                          </p>
+                        </div>
+
+                        {item.feedback && (
+                          <p className="text-[11px] text-indigo-700 bg-indigo-50/70 px-2.5 py-1.5 rounded-lg border border-indigo-100">
+                            <span className="font-bold">AI Note:</span>{" "}
+                            {item.feedback}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/70 text-center">
+                  <p className="text-xs text-slate-500">
+                    No AI interview responses submitted by this candidate yet.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <button
+                onClick={() => handleViewResume(selectedCandidate)}
+                disabled={fetchingResume}
+                className="w-full bg-[#4F46E5] hover:bg-[#4338CA] text-white font-semibold py-2.5 rounded-xl text-xs transition shadow-sm flex items-center justify-center space-x-2 disabled:opacity-50"
+              >
+                <Eye className="h-4 w-4" />
+                <span>
+                  {fetchingResume
+                    ? "Loading Resume..."
+                    : "View Full Candidate Resume"}
+                </span>
+              </button>
+
+              <button
+                onClick={() => setSelectedCandidate(null)}
+                className="w-full bg-slate-900 text-white font-semibold py-2.5 rounded-xl text-xs hover:bg-slate-800 transition"
+              >
+                Close Profile
+              </button>
+            </div>
           </div>
         </div>
       )}
