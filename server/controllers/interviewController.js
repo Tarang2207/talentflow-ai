@@ -175,5 +175,19 @@ export const submitInterviewAnswer = async (req, res) => {
   }
 };
 
+export const getMyInterviewSessions = async (req, res) => {
+  try {
+    const candidateId = req.user._id;
+    const sessions = await InterviewSession.find({ candidate: candidateId })
+      .populate("job", "title company location type")
+      .sort({ updatedAt: -1 });
+
+    return res.status(200).json(sessions);
+  } catch (error) {
+    console.error("[GET MY SESSIONS ERROR]:", error);
+    return res.status(500).json({ message: error.message });
+  }
+};
+
 export const generateInterviewSession = generateInterview;
 export const submitAnswer = submitInterviewAnswer;
