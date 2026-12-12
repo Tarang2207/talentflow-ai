@@ -20,8 +20,7 @@ export const generateInterview = async (req, res) => {
     if (
       !forceRetake &&
       existingSession &&
-      (existingSession.status === "Completed" ||
-        existingSession.overallScore > 0)
+      existingSession.status === "Completed"
     ) {
       return res.status(200).json({
         sessionId: existingSession._id,
@@ -29,6 +28,7 @@ export const generateInterview = async (req, res) => {
         status: "Completed",
         overallScore: existingSession.overallScore ?? 0,
         questions: existingSession.questions,
+        responses: existingSession.responses || [],
       });
     }
 
@@ -56,29 +56,20 @@ export const generateInterview = async (req, res) => {
         const activeJob = await Job.findById(jobId);
         if (activeJob?.customQuestions?.length > 0) {
           questionsList = activeJob.customQuestions.map((q) =>
-            typeof q === "string" ? { question: q, category: "Technical" } : q,
+            typeof q === "string"
+              ? { question: q, category: "Technical" }
+              : q,
           );
         }
       }
 
-      const allowedStatuses =
-        InterviewSession.schema.path("status")?.enumValues || [];
-      const initialStatus = allowedStatuses.includes("In Progress")
-        ? "In Progress"
-        : allowedStatuses.includes("Pending")
-          ? "Pending"
-          : allowedStatuses.find((s) => s !== "Completed");
-
-      const sessionPayload = {
+      session = await InterviewSession.create({
         candidate: candidateId,
         job: mongoose.Types.ObjectId.isValid(jobId) ? jobId : null,
+        status: "In Progress",
         questions: questionsList,
-      };
-      if (initialStatus) {
-        sessionPayload.status = initialStatus;
-      }
-
-      session = await InterviewSession.create(sessionPayload);
+        responses: [],
+      });
     }
 
     return res.status(200).json({
@@ -95,11 +86,12 @@ export const generateInterview = async (req, res) => {
 
 export const submitInterviewAnswer = async (req, res) => {
   try {
-    const { sessionId, questionIndex, answer, question } = req.body;
+    const { sessionId, questionIndex, answer, question, questionText } =
+      req.body;
 
     let existing = null;
     let jobTitle = "Software Engineer";
-    let questionText = question || "";
+    let resolvedQuestion = questionText || question || "";
 
     if (sessionId && mongoose.Types.ObjectId.isValid(sessionId)) {
       existing = await InterviewSession.findById(sessionId).populate(
@@ -110,14 +102,17 @@ export const submitInterviewAnswer = async (req, res) => {
         if (existing.job?.title) {
           jobTitle = existing.job.title;
         }
-        if (!questionText && existing.questions?.[questionIndex]?.question) {
-          questionText = existing.questions[questionIndex].question;
+        if (
+          !resolvedQuestion &&
+          existing.questions?.[questionIndex]?.question
+        ) {
+          resolvedQuestion = existing.questions[questionIndex].question;
         }
       }
     }
 
     const evaluation = await evaluateSingleAnswerWithAI(
-      questionText,
+      resolvedQuestion,
       answer,
       jobTitle,
     );
@@ -134,18 +129,22 @@ export const submitInterviewAnswer = async (req, res) => {
         ...filteredResponses,
         {
           questionIndex,
-          question: questionText,
+          question: resolvedQuestion,
           answer,
           score: evaluation.score,
           feedback: evaluation.feedback,
         },
       ];
 
-      const updateOps = {
-        $set: {
-          responses: updatedResponses,
-        },
+      const setFields = {
+        responses: updatedResponses,
       };
+
+      if (existing.questions?.[questionIndex]) {
+        setFields[`questions.${questionIndex}.candidateAnswer`] = answer;
+        setFields[`questions.${questionIndex}.aiScore`] = evaluation.score;
+        setFields[`questions.${questionIndex}.feedback`] = evaluation.feedback;
+      }
 
       if (questionIndex >= totalQuestions - 1) {
         isCompleted = true;
@@ -153,13 +152,15 @@ export const submitInterviewAnswer = async (req, res) => {
           updatedResponses.reduce((sum, r) => sum + (r.score || 0), 0) /
             updatedResponses.length,
         );
-        updateOps.$set.status = "Completed";
-        updateOps.$set.overallScore = overallScore;
+        setFields.status = "Completed";
+        setFields.overallScore = overallScore;
       }
 
-      await InterviewSession.findByIdAndUpdate(sessionId, updateOps, {
-        new: true,
-      });
+      await InterviewSession.findByIdAndUpdate(
+        sessionId,
+        { $set: setFields },
+        { new: true },
+      );
     }
 
     return res.status(200).json({

@@ -78,7 +78,7 @@ export default function InterviewPage() {
 
       if (!forceRetake && (data?.isCompleted || data?.status === "Completed")) {
         setIsCompleted(true);
-        setOverallScore(data.overallScore || 85);
+        setOverallScore(data.overallScore ?? 0);
         if (Array.isArray(data.questions) && data.questions.length > 0) {
           setQuestions(data.questions);
         }
@@ -124,24 +124,21 @@ export default function InterviewPage() {
       const { data } = await API.post("/interviews/submit", payload);
 
       const result = {
-        score: data?.score || Math.floor(Math.random() * 12) + 84,
+        score: data?.score ?? 0,
         feedback:
           data?.feedback ||
           "Good structural explanation covering core concepts.",
-        strengths: Array.isArray(data?.strengths)
-          ? data.strengths
-          : ["Clear explanation"],
+        strengths: Array.isArray(data?.strengths) ? data.strengths : [],
         improvements: Array.isArray(data?.improvements)
           ? data.improvements
-          : ["Could add code snippet"],
+          : [],
       };
 
       setEvaluations((prev) => ({ ...prev, [currentIdx]: result }));
 
-      // Only complete on backend signal if user has reached the final question
       if (data?.isCompleted && currentIdx >= questions.length - 1) {
         setIsCompleted(true);
-        setOverallScore(data.overallScore || 86);
+        setOverallScore(data.overallScore ?? result.score);
       }
     } catch (err) {
       console.warn("Evaluation fallback triggered:", err.message);
