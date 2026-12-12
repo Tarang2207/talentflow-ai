@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuthStore } from "../store/useAuthStore";
 import API from "../api/axios";
+
+import ThemeToggle from "../components/ThemeToggle";
 import {
   Home,
   UploadCloud,
@@ -185,6 +187,7 @@ export default function CandidatePortal() {
       {/* TOP NAVIGATION BAR */}
       <header className="bg-[#0B0F19] text-white px-6 py-4 border-b border-slate-800 flex items-center justify-between sticky top-0 z-20">
         <div className="flex items-center space-x-6">
+          <ThemeToggle forceDarkSurface />
           <Link to="/" className="flex items-center space-x-3">
             <div className="h-9 w-9 rounded-xl bg-[#4F46E5] flex items-center justify-center text-white font-black text-xl shadow-md">
               🤖

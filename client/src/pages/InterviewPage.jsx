@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/useAuthStore";
 import API from "../api/axios";
+import ThemeToggle from "../components/ThemeToggle";
 import {
   Bot,
   Sparkles,
@@ -285,6 +286,7 @@ export default function InterviewPage() {
         </div>
 
         <div className="flex items-center space-x-2 text-xs font-semibold text-slate-500">
+          <ThemeToggle />
           <span>
             Question {currentIdx + 1} of {questions.length}
           </span>
