@@ -542,9 +542,7 @@ function MainLayout() {
   );
 
   // Show top-right toggle automatically on /login and /recruiter where custom headers don't have Navbar
-  const showCornerToggle =
-    location.pathname.startsWith("/login") ||
-    location.pathname.startsWith("/recruiter");
+  const showCornerToggle = location.pathname.startsWith("/recruiter");
 
   return (
     <div
