@@ -60,9 +60,11 @@ export default function RecruiterDashboard() {
   const [fetchingResume, setFetchingResume] = useState(false);
   const [activeResumeTab, setActiveResumeTab] = useState("pdf"); // 'pdf' | 'text'
 
-  const handleViewResume = async (candidate) => {
-    console.log("Leaderboard Candidate Item:", candidate);
+  // Leaderboard Filter & Search State
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [candidateSearch, setCandidateSearch] = useState("");
 
+  const handleViewResume = async (candidate) => {
     try {
       setFetchingResume(true);
 
@@ -91,11 +93,11 @@ export default function RecruiterDashboard() {
       try {
         const res = await API.get(`/resumes/user/${targetId}`);
         responseData = res.data;
-      } catch (err) {
+      } catch {
         try {
           const res = await API.get(`/resumes/${targetId}`);
           responseData = res.data;
-        } catch (err2) {
+        } catch {
           console.warn("No resume document found in DB for ID:", targetId);
         }
       }
@@ -111,10 +113,30 @@ export default function RecruiterDashboard() {
             ? normalized.substring(uploadsIndex)
             : normalized.replace(/^\/+/, "");
 
+        let validFileUrl = null;
+        let pdfMissingOnServer = false;
+
+        if (responseData.fileName || responseData.filePath) {
+          const candidateUrl = `${BACKEND_URL}/${cleanPath}`;
+          try {
+            const headRes = await fetch(candidateUrl, { method: "HEAD" });
+            const contentType = headRes.headers.get("content-type") || "";
+            if (headRes.ok && !contentType.includes("text/html")) {
+              validFileUrl = candidateUrl;
+            } else {
+              pdfMissingOnServer = true;
+            }
+          } catch {
+            pdfMissingOnServer = true;
+          }
+        }
+
         setViewingResume({
           ...responseData,
-          fileUrl: `${BACKEND_URL}/${cleanPath}`,
+          fileUrl: validFileUrl,
+          pdfMissingOnServer,
         });
+        setActiveResumeTab(validFileUrl ? "pdf" : "text");
       } else {
         setViewingResume({
           fileName: candidate?.name || candidate?.candidate_name || "Candidate",
@@ -122,7 +144,9 @@ export default function RecruiterDashboard() {
             "No resume PDF uploaded for this candidate yet. Candidate applied via direct profile.",
           extractedSkills: candidate?.skills || [],
           fileUrl: null,
+          pdfMissingOnServer: false,
         });
+        setActiveResumeTab("text");
       }
     } catch (error) {
       console.error("Error retrieving candidate resume:", error);
@@ -599,9 +623,64 @@ export default function RecruiterDashboard() {
 
             {/* Match Leaderboard Section */}
             <div className="space-y-4">
-              <h2 className="text-lg font-bold text-[#0F172A]">
-                Match leaderboard
-              </h2>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-lg font-bold text-[#0F172A]">
+                  Match leaderboard
+                </h2>
+
+                {matchResults.length > 0 && (
+                  <div className="relative w-full sm:w-60">
+                    <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={candidateSearch}
+                      onChange={(e) => setCandidateSearch(e.target.value)}
+                      placeholder="Search name or skill..."
+                      className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Status Filter Tabs */}
+              {matchResults.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {["All", "Pending", "Shortlisted", "Rejected", "Hired"].map(
+                    (tab) => {
+                      const count =
+                        tab === "All"
+                          ? matchResults.length
+                          : matchResults.filter(
+                              (m) => (m.recruiterStatus || "Pending") === tab,
+                            ).length;
+                      const isActive = statusFilter === tab;
+
+                      return (
+                        <button
+                          key={tab}
+                          onClick={() => setStatusFilter(tab)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 border ${
+                            isActive
+                              ? "bg-[#4F46E5] text-white border-[#4F46E5] shadow-xs"
+                              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                          }`}
+                        >
+                          <span>{tab}</span>
+                          <span
+                            className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                              isActive
+                                ? "bg-white/20 text-white"
+                                : "bg-slate-100 text-slate-500"
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
+              )}
 
               {loadingMatches ? (
                 <div className="p-8 bg-white rounded-3xl border border-slate-100 text-center">
@@ -622,81 +701,132 @@ export default function RecruiterDashboard() {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {matchResults.map((match, idx) => {
-                    const score = match.matchPercentage || 88;
-                    const candidateName = match.candidate?.name || "Candidate";
-                    const avatarInitial = candidateName.charAt(0).toUpperCase();
+                (() => {
+                  const filteredMatches = matchResults.filter((match) => {
+                    const currentStatus = match.recruiterStatus || "Pending";
+                    const matchesStatus =
+                      statusFilter === "All" || currentStatus === statusFilter;
+
+                    const q = candidateSearch.trim().toLowerCase();
+                    if (!q) return matchesStatus;
+
+                    const name = (match.candidate?.name || "").toLowerCase();
+                    const email = (match.candidate?.email || "").toLowerCase();
+                    const skills = Array.isArray(match.extractedSkills)
+                      ? match.extractedSkills.join(" ").toLowerCase()
+                      : "";
 
                     return (
-                      <div
-                        key={match._id || idx}
-                        className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between hover:border-slate-200 transition"
-                      >
-                        <div className="flex items-center space-x-4 min-w-0">
-                          <span className="text-sm font-black text-[#4F46E5] w-6 shrink-0">
-                            #{idx + 1}
-                          </span>
+                      matchesStatus &&
+                      (name.includes(q) ||
+                        email.includes(q) ||
+                        skills.includes(q))
+                    );
+                  });
 
-                          <div className="h-10 w-10 rounded-full bg-[#4F46E5] text-white font-bold flex items-center justify-center text-sm shrink-0">
-                            {avatarInitial}
-                          </div>
-
-                          <div className="min-w-0">
-                            <h4 className="font-bold text-sm text-[#0F172A] truncate">
-                              {candidateName}
-                            </h4>
-                            <p className="text-xs text-slate-500 truncate mt-0.5">
-                              {Array.isArray(match.extractedSkills) &&
-                              match.extractedSkills.length > 0
-                                ? match.extractedSkills.join(" · ")
-                                : "React · Node.js · MongoDB"}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center space-x-2 shrink-0 ml-4">
-                          {/* Interactive Candidate Status Select */}
-                          <select
-                            value={match.recruiterStatus || "Pending"}
-                            onChange={(e) =>
-                              handleStatusChange(match._id, e.target.value)
-                            }
-                            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
-                          >
-                            <option value="Pending">Pending</option>
-                            <option value="Shortlisted">Shortlisted</option>
-                            <option value="Rejected">Rejected</option>
-                            <option value="Hired">Hired</option>
-                          </select>
-
-                          <span className="text-xs font-bold bg-[#ECFDF5] text-[#059669] px-3 py-1 rounded-full border border-emerald-100">
-                            {score}% Match
-                          </span>
-
-                          {match.interviewScore !== null &&
-                          match.interviewScore !== undefined ? (
-                            <span className="text-xs font-bold bg-[#EEF2FF] text-[#4F46E5] px-3 py-1 rounded-full border border-indigo-100 flex items-center space-x-1">
-                              <Award className="h-3 w-3 inline" />
-                              <span>{match.interviewScore}% AI</span>
-                            </span>
-                          ) : (
-                            <span className="text-xs font-medium bg-slate-100 text-slate-500 px-2.5 py-1 rounded-full">
-                              No Interview
-                            </span>
-                          )}
-
-                          <button
-                            onClick={() => setSelectedCandidate(match)}
-                            className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-1.5 rounded-xl transition shadow-sm ml-1"
-                          >
-                            View
-                          </button>
-                        </div>
+                  if (filteredMatches.length === 0) {
+                    return (
+                      <div className="bg-white p-8 rounded-3xl border border-slate-100 text-center space-y-2.5">
+                        <p className="text-xs font-semibold text-slate-600">
+                          No candidates match the current filter.
+                        </p>
+                        <button
+                          onClick={() => {
+                            setStatusFilter("All");
+                            setCandidateSearch("");
+                          }}
+                          className="text-xs font-semibold text-indigo-600 hover:underline"
+                        >
+                          Reset filters
+                        </button>
                       </div>
                     );
-                  })}
-                </div>
+                  }
+
+                  return (
+                    <div className="space-y-3">
+                      {filteredMatches.map((match, idx) => {
+                        const originalRank =
+                          matchResults.findIndex((m) => m._id === match._id) +
+                          1;
+                        const score = match.matchPercentage || 88;
+                        const candidateName =
+                          match.candidate?.name || "Candidate";
+                        const avatarInitial = candidateName
+                          .charAt(0)
+                          .toUpperCase();
+
+                        return (
+                          <div
+                            key={match._id || idx}
+                            className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:border-slate-200 transition"
+                          >
+                            <div className="flex items-center space-x-4 min-w-0">
+                              <span className="text-sm font-black text-[#4F46E5] w-6 shrink-0">
+                                #{originalRank || idx + 1}
+                              </span>
+
+                              <div className="h-10 w-10 rounded-full bg-[#4F46E5] text-white font-bold flex items-center justify-center text-sm shrink-0">
+                                {avatarInitial}
+                              </div>
+
+                              <div className="min-w-0">
+                                <h4 className="font-bold text-sm text-[#0F172A] truncate">
+                                  {candidateName}
+                                </h4>
+                                <p className="text-xs text-slate-500 truncate mt-0.5">
+                                  {Array.isArray(match.extractedSkills) &&
+                                  match.extractedSkills.length > 0
+                                    ? match.extractedSkills.join(" · ")
+                                    : "React · Node.js · MongoDB"}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center space-x-2 shrink-0 ml-auto">
+                              {/* Interactive Candidate Status Select */}
+                              <select
+                                value={match.recruiterStatus || "Pending"}
+                                onChange={(e) =>
+                                  handleStatusChange(match._id, e.target.value)
+                                }
+                                className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                              >
+                                <option value="Pending">Pending</option>
+                                <option value="Shortlisted">Shortlisted</option>
+                                <option value="Rejected">Rejected</option>
+                                <option value="Hired">Hired</option>
+                              </select>
+
+                              <span className="text-xs font-bold bg-[#ECFDF5] text-[#059669] px-3 py-1 rounded-full border border-emerald-100">
+                                {score}% Match
+                              </span>
+
+                              {match.interviewScore !== null &&
+                              match.interviewScore !== undefined ? (
+                                <span className="text-xs font-bold bg-[#EEF2FF] text-[#4F46E5] px-3 py-1 rounded-full border border-indigo-100 flex items-center space-x-1">
+                                  <Award className="h-3 w-3 inline" />
+                                  <span>{match.interviewScore}% AI</span>
+                                </span>
+                              ) : (
+                                <span className="text-xs font-medium bg-slate-100 text-slate-500 px-2.5 py-1 rounded-full">
+                                  No Interview
+                                </span>
+                              )}
+
+                              <button
+                                onClick={() => setSelectedCandidate(match)}
+                                className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-1.5 rounded-xl transition shadow-sm ml-1"
+                              >
+                                View
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()
               )}
             </div>
           </div>
@@ -1101,11 +1231,14 @@ export default function RecruiterDashboard() {
                   <div className="h-full min-h-[400px] flex flex-col items-center justify-center p-8 text-center bg-slate-50 text-slate-500 space-y-3">
                     <FileText className="h-12 w-12 text-slate-300" />
                     <p className="text-sm font-semibold text-slate-700">
-                      No Original PDF File Available
+                      {viewingResume?.pdfMissingOnServer
+                        ? "Original PDF Expired After Server Restart"
+                        : "No Original PDF File Available"}
                     </p>
                     <p className="text-xs text-slate-400 max-w-sm">
-                      This candidate applied using a direct profile form or the
-                      PDF upload is stored as text.
+                      {viewingResume?.pdfMissingOnServer
+                        ? "Render's ephemeral disk cleared the temporary PDF file after a restart, but the full parsed resume text and extracted skills remain saved in MongoDB."
+                        : "This candidate applied using a direct profile form or the PDF upload is stored as text."}
                     </p>
                     <button
                       onClick={() => setActiveResumeTab("text")}
