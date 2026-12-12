@@ -1,7 +1,7 @@
-// server/controllers/interviewController.js
 import InterviewSession from "../models/InterviewSession.js";
 import Job from "../models/Job.js";
 import mongoose from "mongoose";
+import { evaluateSingleAnswerWithAI } from "../services/aiService.js";
 
 export const generateInterview = async (req, res) => {
   try {
@@ -27,7 +27,7 @@ export const generateInterview = async (req, res) => {
         sessionId: existingSession._id,
         isCompleted: true,
         status: "Completed",
-        overallScore: existingSession.overallScore || 85,
+        overallScore: existingSession.overallScore ?? 0,
         questions: existingSession.questions,
       });
     }
@@ -95,34 +95,80 @@ export const generateInterview = async (req, res) => {
 
 export const submitInterviewAnswer = async (req, res) => {
   try {
-    const { sessionId, questionIndex, answer } = req.body;
-    const score = Math.floor(Math.random() * 12) + 84;
+    const { sessionId, questionIndex, answer, question } = req.body;
+
+    let existing = null;
+    let jobTitle = "Software Engineer";
+    let questionText = question || "";
 
     if (sessionId && mongoose.Types.ObjectId.isValid(sessionId)) {
-      const existing = await InterviewSession.findById(sessionId);
+      existing = await InterviewSession.findById(sessionId).populate(
+        "job",
+        "title",
+      );
       if (existing) {
-        const totalQuestions = existing.questions?.length || 3;
-        const updateOps = {
-          $push: { responses: { questionIndex, answer, score } },
-        };
-
-        if (questionIndex >= totalQuestions - 1) {
-          updateOps.$set = { status: "Completed", overallScore: score };
+        if (existing.job?.title) {
+          jobTitle = existing.job.title;
         }
-
-        await InterviewSession.findByIdAndUpdate(sessionId, updateOps, {
-          new: true,
-        });
+        if (!questionText && existing.questions?.[questionIndex]?.question) {
+          questionText = existing.questions[questionIndex].question;
+        }
       }
     }
 
+    const evaluation = await evaluateSingleAnswerWithAI(
+      questionText,
+      answer,
+      jobTitle,
+    );
+
+    let isCompleted = false;
+    let overallScore = evaluation.score;
+
+    if (existing) {
+      const totalQuestions = existing.questions?.length || 3;
+      const filteredResponses = (existing.responses || []).filter(
+        (r) => r.questionIndex !== questionIndex,
+      );
+      const updatedResponses = [
+        ...filteredResponses,
+        {
+          questionIndex,
+          question: questionText,
+          answer,
+          score: evaluation.score,
+          feedback: evaluation.feedback,
+        },
+      ];
+
+      const updateOps = {
+        $set: {
+          responses: updatedResponses,
+        },
+      };
+
+      if (questionIndex >= totalQuestions - 1) {
+        isCompleted = true;
+        overallScore = Math.round(
+          updatedResponses.reduce((sum, r) => sum + (r.score || 0), 0) /
+            updatedResponses.length,
+        );
+        updateOps.$set.status = "Completed";
+        updateOps.$set.overallScore = overallScore;
+      }
+
+      await InterviewSession.findByIdAndUpdate(sessionId, updateOps, {
+        new: true,
+      });
+    }
+
     return res.status(200).json({
-      score,
-      feedback: "Clear technical concepts explained well.",
-      strengths: ["Good communication", "Relevant technical terms"],
-      improvements: ["Can include code snippets"],
-      isCompleted: true,
-      overallScore: score,
+      score: evaluation.score,
+      feedback: evaluation.feedback,
+      strengths: evaluation.strengths,
+      improvements: evaluation.improvements,
+      isCompleted,
+      overallScore,
     });
   } catch (error) {
     console.error("[SUBMIT ANSWER ERROR]:", error);
@@ -130,6 +176,5 @@ export const submitInterviewAnswer = async (req, res) => {
   }
 };
 
-// Aliases to prevent ESM import mismatch crashes
 export const generateInterviewSession = generateInterview;
 export const submitAnswer = submitInterviewAnswer;
