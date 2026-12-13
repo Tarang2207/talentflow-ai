@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
-
 import { useNavigate, Link } from "react-router-dom";
 import { useAuthStore } from "../store/useAuthStore";
 import API from "../api/axios";
@@ -105,19 +104,27 @@ export default function RecruiterDashboard() {
       if (responseData) {
         const rawPath =
           responseData.filePath || `uploads/${responseData.fileName}`;
-
         const normalized = rawPath.replace(/\\/g, "/");
-        const uploadsIndex = normalized.indexOf("uploads/");
-        const cleanPath =
-          uploadsIndex !== -1
-            ? normalized.substring(uploadsIndex)
-            : normalized.replace(/^\/+/, "");
 
         let validFileUrl = null;
         let pdfMissingOnServer = false;
 
-        if (responseData.fileName || responseData.filePath) {
-          const candidateUrl = `${BACKEND_URL}/${cleanPath}`;
+        if (
+          normalized.startsWith("http://") ||
+          normalized.startsWith("https://")
+        ) {
+          // Permanent Cloudinary HTTPS URL
+          validFileUrl = normalized;
+        } else if (responseData.fileName || responseData.filePath) {
+          // Legacy local disk path (strip trailing /api from BACKEND_URL)
+          const uploadsIndex = normalized.indexOf("uploads/");
+          const cleanPath =
+            uploadsIndex !== -1
+              ? normalized.substring(uploadsIndex)
+              : normalized.replace(/^\/+/, "");
+          const serverOrigin = BACKEND_URL.replace(/\/api\/?$/, "");
+          const candidateUrl = `${serverOrigin}/${cleanPath}`;
+
           try {
             const headRes = await fetch(candidateUrl, { method: "HEAD" });
             const contentType = headRes.headers.get("content-type") || "";
@@ -182,6 +189,7 @@ export default function RecruiterDashboard() {
   const handleRemoveQuestion = (index) => {
     setEditedQuestions(editedQuestions.filter((_, i) => i !== index));
   };
+
   const handleSaveQuestions = async () => {
     if (!selectedJob?._id) return;
     try {
@@ -323,15 +331,17 @@ export default function RecruiterDashboard() {
     if (!resume) return "";
     const targetPath = resume.filePath || `uploads/${resume.fileName}`;
     const cleanPath = targetPath.replace(/\\/g, "/").replace(/^\/+/, "");
+    if (cleanPath.startsWith("http://") || cleanPath.startsWith("https://")) {
+      return cleanPath;
+    }
+    const serverOrigin = BACKEND_URL.replace(/\/api\/?$/, "");
     const finalPath = cleanPath.endsWith(".pdf")
       ? cleanPath
       : `${cleanPath}.pdf`;
 
-    return `${BACKEND_URL}/${finalPath}`;
+    return `${serverOrigin}/${finalPath}`;
   };
 
-  // Candidate Status Handler (Updates MongoDB & State)
-  // Candidate Status Handler (Updates MongoDB & State)
   // Candidate Status Handler (Updates MongoDB & State)
   const handleStatusChange = async (matchId, newStatus) => {
     try {
@@ -1117,7 +1127,7 @@ export default function RecruiterDashboard() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-[#0F172A] truncate max-w-md">
-                    {viewingResume?.fileName ||
+                    {viewingResume?.originalName ||
                       viewingResume?.fileName ||
                       "Candidate Resume"}
                   </h3>

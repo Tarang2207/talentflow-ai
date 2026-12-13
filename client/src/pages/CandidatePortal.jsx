@@ -160,12 +160,20 @@ export default function CandidatePortal() {
     if (!resume) return null;
     const rawPath = resume.filePath || `uploads/${resume.fileName}`;
     const normalized = rawPath.replace(/\\/g, "/");
+
+    // Return permanent Cloudinary HTTPS URL directly
+    if (normalized.startsWith("http://") || normalized.startsWith("https://")) {
+      return normalized;
+    }
+
+    // Legacy local disk path (strip trailing /api from BACKEND_URL)
     const uploadsIdx = normalized.indexOf("uploads/");
     const cleanPath =
       uploadsIdx !== -1
         ? normalized.substring(uploadsIdx)
         : normalized.replace(/^\/+/, "");
-    return `${BACKEND_URL}/${cleanPath}`;
+    const serverOrigin = BACKEND_URL.replace(/\/api\/?$/, "");
+    return `${serverOrigin}/${cleanPath}`;
   };
 
   const filteredJobs = jobs.filter((job) => {
