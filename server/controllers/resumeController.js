@@ -2,28 +2,9 @@
 import fs from "fs";
 import mongoose from "mongoose";
 import path from "path";
-import streamifier from "streamifier";
 import cloudinary from "../config/cloudinary.js";
 import Resume from "../models/Resume.js";
 import { extractSkillsWithAI } from "../services/aiService.js";
-
-// Helper function for memory/disk buffer upload to Cloudinary
-const uploadToCloudinary = (fileBuffer, originalName) => {
-  return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      {
-        folder: "talentflow_resumes",
-        resource_type: "raw", // Keeps raw PDF structure intact
-        public_id: `${Date.now()}-${originalName.replace(/\s+/g, "_")}`,
-      },
-      (error, result) => {
-        if (result) resolve(result);
-        else reject(error);
-      },
-    );
-    streamifier.createReadStream(fileBuffer).pipe(stream);
-  });
-};
 
 export const uploadResume = async (req, res) => {
   try {
@@ -37,30 +18,15 @@ export const uploadResume = async (req, res) => {
         .json({ message: "User session expired. Please log in again." });
     }
 
-    // 1. Store the exact Multer disk filename and normalize the path for web access
     const savedFileName = req.file.filename;
     const originalName = req.file.originalname || "Resume.pdf";
     const contentType = req.file.mimetype || "application/pdf";
 
-    // 👈 Normalized backslashes (\) to forward slashes (/) for clean URL serving
-    const filePath = req.file.path.replace(/\\/g, "/");
+    // Must be `let` so Cloudinary can overwrite it with the permanent HTTPS URL
+    let filePath = req.file.path.replace(/\\/g, "/");
+    let uploadedToCloud = false;
 
-    // 1. Cloudinary Upload (If credentials configured)
-    if (
-      process.env.CLOUDINARY_CLOUD_NAME &&
-      process.env.CLOUDINARY_API_KEY &&
-      process.env.CLOUDINARY_API_SECRET
-    ) {
-      try {
-        const fileBuffer = req.file.buffer || fs.readFileSync(req.file.path);
-        const cloudResult = await uploadToCloudinary(fileBuffer, originalName);
-        filePath = cloudResult.secure_url; // Direct HTTPS URL
-      } catch (cloudErr) {
-        console.warn("[CLOUDINARY UPLOAD FALLBACK TO DISK]:", cloudErr.message);
-      }
-    }
-
-    // 2. Read file text safely for skill parsing
+    // 1. Read file text safely for skill parsing BEFORE deleting temp file
     let rawText = "Resume uploaded and vector indexed successfully.";
     if (req.file.path && fs.existsSync(req.file.path)) {
       try {
@@ -71,7 +37,44 @@ export const uploadResume = async (req, res) => {
       }
     }
 
-    // 2. Extract skills via Gemini AI (with fallback to regex if key is missing or fails)
+    // 2. Upload PDF to Cloudinary for permanent storage across Render restarts
+    if (
+      process.env.CLOUDINARY_CLOUD_NAME &&
+      process.env.CLOUDINARY_API_KEY &&
+      process.env.CLOUDINARY_API_SECRET &&
+      req.file.path &&
+      fs.existsSync(req.file.path)
+    ) {
+      try {
+        const cleanBaseName = originalName
+          .replace(/\.pdf$/i, "")
+          .replace(/[^a-zA-Z0-9_-]/g, "_");
+
+        const cloudResult = await cloudinary.uploader.upload(req.file.path, {
+          folder: "talentflow_resumes",
+          resource_type: "raw",
+          public_id: `${Date.now()}-${cleanBaseName}.pdf`,
+        });
+
+        if (cloudResult?.secure_url) {
+          filePath = cloudResult.secure_url;
+          uploadedToCloud = true;
+        }
+      } catch (cloudErr) {
+        console.error("[CLOUDINARY UPLOAD ERROR]:", cloudErr.message);
+      }
+    }
+
+    // Remove temporary local file once safely stored in Cloudinary
+    if (uploadedToCloud && req.file.path && fs.existsSync(req.file.path)) {
+      try {
+        fs.unlinkSync(req.file.path);
+      } catch (unlinkErr) {
+        console.warn("Temp file cleanup warning:", unlinkErr.message);
+      }
+    }
+
+    // 3. Extract skills via Gemini AI (with fallback to keyword matching)
     let extractedSkills = await extractSkillsWithAI(rawText);
 
     if (!extractedSkills || extractedSkills.length === 0) {
@@ -97,14 +100,14 @@ export const uploadResume = async (req, res) => {
       extractedSkills = ["React", "Node.js", "Express", "MongoDB"];
     }
 
-    // 3. Save disk filename and normalized web path to MongoDB
+    // 4. Save permanent Cloudinary URL and parsed metadata to MongoDB
     const resume = await Resume.findOneAndUpdate(
       { user: req.user._id },
       {
         user: req.user._id,
-        fileName: savedFileName, // Saved disk filename (with timestamp)
+        fileName: savedFileName,
         originalName: originalName,
-        filePath: filePath, // Clean web-ready path (e.g. uploads/1792...)
+        filePath: filePath,
         contentType: contentType,
         rawText: rawText.trim() || "Resume document ingested cleanly.",
         extractedSkills:
@@ -137,7 +140,6 @@ export const getMyResume = async (req, res) => {
 
     const resume = await Resume.findOne({ user: req.user._id });
 
-    // Return 200 with null instead of 404 to avoid frontend console errors
     if (!resume) {
       return res.status(200).json(null);
     }
@@ -161,7 +163,6 @@ export const getResumeFile = async (req, res) => {
 
     const resume = await Resume.findById(id);
 
-    // If no document found in DB, return a plain-text fallback instead of crashing
     if (!resume) {
       res.setHeader("Content-Type", "text/plain");
       return res
@@ -171,12 +172,12 @@ export const getResumeFile = async (req, res) => {
         );
     }
 
-    // If hosted on Cloudinary or external HTTPS
+    // Redirect directly to permanent Cloudinary HTTPS URL
     if (resume.filePath && resume.filePath.startsWith("http")) {
       return res.redirect(resume.filePath);
     }
 
-    // Serve binary PDF buffer
+    // Serve binary PDF buffer if stored in DB
     if (resume.fileBuffer) {
       res.setHeader("Content-Type", resume.contentType || "application/pdf");
       res.setHeader(
@@ -186,12 +187,17 @@ export const getResumeFile = async (req, res) => {
       return res.send(resume.fileBuffer);
     }
 
-    // Serve file path from disk if available
+    // Serve local file only if it still exists on disk
     if (resume.filePath) {
-      return res.sendFile(path.resolve(resume.filePath));
+      const resolvedPath = path.resolve(resume.filePath);
+      if (fs.existsSync(resolvedPath)) {
+        return res.sendFile(resolvedPath);
+      }
+      return res
+        .status(404)
+        .json({ message: "Original PDF expired after server restart" });
     }
 
-    // Fallback: If only raw parsed text exists
     res.setHeader("Content-Type", "text/plain");
     return res
       .status(200)
