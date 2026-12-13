@@ -73,15 +73,11 @@ app.listen(PORT, () => {
 app.use(
   cors({
     origin: (origin, callback) => {
-      const allowedOrigins = [
-        process.env.CLIENT_URL,
-        "http://localhost:5173",
-      ].filter(Boolean);
-
       if (
         !origin ||
-        allowedOrigins.includes(origin) ||
-        /^https:\/\/talentflow-.*\.vercel\.app$/.test(origin)
+        origin === process.env.CLIENT_URL ||
+        origin === "http://localhost:5173" ||
+        /^https:\/\/talentflow.*\.vercel\.app$/.test(origin)
       ) {
         callback(null, true);
       } else {
